@@ -396,7 +396,7 @@ function d1Time(v: string, field: string): string {
   return new Date(t).toISOString().slice(0, 19).replace("T", " ");
 }
 
-const MAX_AUDIT_DAYS = 92;
+export const MAX_AUDIT_DAYS = 92;
 const TOKEN_FIELDS = ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"] as const;
 
 /** Vera's view of the gateway's records: spend, tokens, models, decisions and denials per agent. */

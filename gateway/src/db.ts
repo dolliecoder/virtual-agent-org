@@ -229,6 +229,14 @@ export interface SessionRow {
 /** Audit rows that record a failure of the gateway itself, for Vera's weekly scorecard. */
 const GATEWAY_ERROR = "(event_type LIKE 'gateway.%error' OR event_type = 'gateway.misconfigured')";
 
+/**
+ * The GitHub events that record a person's own work: reviews, comments, merges and closes,
+ * and releases published. The load report reads them for up to `MAX_AUDIT_DAYS` (decision 100).
+ */
+const PEOPLES_WORK =
+  "((event = 'pull_request_review' AND action = 'submitted') OR (event = 'issue_comment' AND action = 'created') " +
+  "OR (event IN ('pull_request', 'issues') AND action = 'closed') OR (event = 'release' AND action = 'published'))";
+
 export class Db {
   constructor(private db: D1Database) {}
 
@@ -420,8 +428,7 @@ export class Db {
     return this.db
       .prepare(
         "SELECT actor, event, action, detail, received_at FROM github_events WHERE received_at >= ? AND received_at < ? AND actor IS NOT NULL " +
-          "AND ((event = 'pull_request_review' AND action = 'submitted') OR (event = 'issue_comment' AND action = 'created') " +
-          "OR (event IN ('pull_request', 'issues') AND action = 'closed'))",
+          `AND ${PEOPLES_WORK} AND event != 'release'`,
       )
       .bind(since, until)
       .all<{ actor: string; event: string; action: string; detail: string | null; received_at: string }>()
@@ -1772,8 +1779,12 @@ export class Db {
     return r.meta?.changes ?? 0;
   }
 
-  /** Deletes event claims and tool results older than `eventDays`, and audit rows older than `auditDays`. */
-  async prune(eventDays: number, auditDays: number): Promise<{ events: number; tool_results: number; audit: number; sent_messages: number; github_events: number; github_wakes: number }> {
+  /**
+   * Deletes event claims, tool results and GitHub events older than `eventDays`, and audit
+   * rows older than `auditDays`. GitHub events that record people's own work are kept for
+   * `githubActivityDays`, since the load report reads them (decision 100).
+   */
+  async prune(eventDays: number, auditDays: number, githubActivityDays = eventDays): Promise<{ events: number; tool_results: number; audit: number; sent_messages: number; github_events: number; github_wakes: number }> {
     const del = async (sql: string, days: number) =>
       (await this.db.prepare(sql).bind(`-${days} days`).run()).meta?.changes ?? 0;
     return {
@@ -1781,7 +1792,10 @@ export class Db {
       tool_results: await del("DELETE FROM tool_results WHERE created_at < datetime('now', ?)", eventDays),
       audit: await del("DELETE FROM audit WHERE ts < datetime('now', ?)", auditDays),
       sent_messages: await del("DELETE FROM sent_messages WHERE created_at < datetime('now', ?)", auditDays),
-      github_events: await del("DELETE FROM github_events WHERE received_at < datetime('now', ?)", eventDays),
+      // The events the load report reads are kept for as long as it can ask about (decision 100).
+      github_events:
+        (await del(`DELETE FROM github_events WHERE received_at < datetime('now', ?) AND NOT ${PEOPLES_WORK}`, eventDays)) +
+        (await del("DELETE FROM github_events WHERE received_at < datetime('now', ?)", githubActivityDays)),
       github_wakes: await del("DELETE FROM github_wakes WHERE status != 'pending' AND created_at < datetime('now', ?)", auditDays),
     };
   }

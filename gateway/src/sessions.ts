@@ -400,8 +400,11 @@ export async function sweep(ctx: Ctx, limit = SWEEP_LIMIT, now = new Date()) {
   }
 }
 
-/** How long event claims and tool results are kept, and the audit log. */
-export const RETENTION = { eventDays: 14, auditDays: 365, staleSessionDays: 7 };
+/**
+ * How long event claims and tool results are kept, and the audit log. GitHub events that
+ * record people's own work are kept for the longest period `load_stats` reads (decision 100).
+ */
+export const RETENTION = { eventDays: 14, auditDays: 365, staleSessionDays: 7, githubActivityDays: 92 };
 
 /**
  * The cron's tidying: idle sessions nobody touches go stale, and old rows are pruned.
@@ -413,7 +416,7 @@ export async function housekeeping(ctx: Ctx, now = new Date()) {
   // Decision 53: a task whose session is over without finishing would otherwise stay
   // running for good. Blocked, it waits for Ada's next check-in; no wake for these.
   const blocked = await ctx.db.blockAbandonedTasks(RETENTION.staleSessionDays, STOPPED);
-  const pruned = await ctx.db.prune(RETENTION.eventDays, RETENTION.auditDays);
+  const pruned = await ctx.db.prune(RETENTION.eventDays, RETENTION.auditDays, RETENTION.githubActivityDays);
   if (stale || blocked.length || pruned.events || pruned.tool_results || pruned.audit) {
     await ctx.db.audit({ event_type: "gateway.housekeeping", detail: { stale, blocked_tasks: blocked, ...pruned } });
   }

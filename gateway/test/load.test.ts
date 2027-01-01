@@ -6,8 +6,9 @@ import type { Ctx } from "../src/context";
 import { Db } from "../src/db";
 import { runAuto } from "../src/executors";
 import { lapseOldHeads, onClosed } from "../src/githubEvents";
-import { loadStats } from "../src/load";
-import { handleTool } from "../src/tools";
+import { LOAD_WEEKS, loadStats } from "../src/load";
+import { RETENTION, housekeeping } from "../src/sessions";
+import { MAX_AUDIT_DAYS, handleTool } from "../src/tools";
 import { NETWORK, makeTestCtx, memoryD1 } from "./helpers";
 
 const REPO = "accordproject/concerto";
@@ -187,5 +188,36 @@ describe("load_stats (decision 100)", () => {
     await expect(handleTool(ctx, "vera", "sv", "load_stats", { since: "2026-01-01", until: "2026-12-28" })).rejects.toThrow("92 days or fewer");
     await expect(handleTool(ctx, "vera", "sv", "load_stats", { since: "2026-12-28", until: "2026-12-21" })).rejects.toThrow("since must be before until");
     await expect(handleTool(ctx, "mira", "sm", "load_stats", { since: "2026-12-21" })).rejects.toThrow(/not available to mira/);
+  });
+});
+
+describe("keeping people's GitHub work for the load report (decision 100)", () => {
+  it("keeps it through housekeeping for as long as load_stats can ask, and prunes other events at 14 days", async () => {
+    const { ctx, d1, at } = setup();
+    const event = (delivery: string, target: string, event: string, action: string, age: string, detail: string | null = null) =>
+      at("INSERT INTO github_events (delivery, target, event, action, actor, detail, received_at) VALUES (?, ?, ?, ?, 'alikhan', ?, datetime('now', ?))", delivery, target, event, action, detail, age);
+    event("review-20d", `${REPO}#1`, "pull_request_review", "submitted", "-20 days", "approved");
+    event("comment-20d", `${REPO}#1`, "issue_comment", "created", "-20 days");
+    event("merged-20d", `${REPO}#2`, "pull_request", "closed", "-20 days", "merged");
+    event("release-20d", REPO, "release", "published", "-20 days", "v1.0.0");
+    event("ci-20d", `${REPO}#1`, "workflow_run", "completed", "-20 days", "success");
+    event("opened-20d", `${REPO}#3`, "pull_request", "opened", "-20 days");
+    event("review-100d", `${REPO}#4`, "pull_request_review", "submitted", "-100 days", "approved");
+    event("ci-1d", `${REPO}#1`, "workflow_run", "completed", "-1 day", "success");
+
+    await housekeeping(ctx);
+
+    const left = (await d1.prepare("SELECT delivery FROM github_events ORDER BY delivery").all<{ delivery: string }>()).results.map((r) => r.delivery);
+    expect(left).toEqual(["ci-1d", "comment-20d", "merged-20d", "release-20d", "review-20d"]);
+    // The four-week trend still sees the review and comment from three weeks ago.
+    const now = Date.now();
+    const d1Time = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");
+    const stats = await loadStats(ctx, d1Time(now - 7 * 86_400_000), d1Time(now));
+    expect(stats.weekly.map((w) => w.maintainers_own_reviews_and_comments)).toEqual([0, 2, 0, 0]);
+  });
+
+  it("keeps it for at least the longest period load_stats takes, and the trend", () => {
+    expect(RETENTION.githubActivityDays).toBeGreaterThanOrEqual(MAX_AUDIT_DAYS);
+    expect(RETENTION.githubActivityDays).toBeGreaterThanOrEqual(LOAD_WEEKS * 7);
   });
 });
