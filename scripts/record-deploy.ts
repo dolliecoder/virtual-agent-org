@@ -3,7 +3,7 @@
 // stores the new commit. Run by the deploy workflow after a real deploy.
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { readYaml } from "./lib";
+import { isMain, readYaml } from "./lib";
 
 const D1 = "virtual-agent-org1";
 
@@ -65,7 +65,7 @@ function pendingChanges(): { id: string; pr_url: string | null }[] {
   return out?.[0]?.results ?? [];
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const head = git("rev-parse", "HEAD");
   const repo = readYaml<{ github: { network_repo: string } }>("config/network.yaml").github.network_repo;
   const ids = deployedChanges(git("log", "--format=%B%x00", "HEAD"), pendingChanges(), repo);

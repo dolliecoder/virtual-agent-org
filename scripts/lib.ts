@@ -1,8 +1,18 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { parse } from "yaml";
 
 export const ROOT = join(import.meta.dirname, "..");
+
+/**
+ * Whether the module at `url` (its `import.meta.url`) is the script being run, not one being
+ * imported. Compares URLs, as Node builds them: a Windows path has backslashes and a drive
+ * letter, and a space in a path is %20 in its URL, so `file://${process.argv[1]}` never matches.
+ */
+export function isMain(url: string, script = process.argv[1]): boolean {
+  return script !== undefined && url === pathToFileURL(resolve(script)).href;
+}
 
 export const readYaml = <T>(rel: string): T => parse(readFileSync(join(ROOT, rel), "utf8")) as T;
 /** A file's text with LF line endings, so a Windows checkout (core.autocrlf) reads the same as Linux. */

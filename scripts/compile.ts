@@ -6,7 +6,7 @@
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BUILTIN_TOOLS, EFFORTS, FILE_TOOLS, ROOT, loadAll, readText, type ReviewYaml } from "./lib";
+import { BUILTIN_TOOLS, EFFORTS, FILE_TOOLS, ROOT, isMain, loadAll, readText, type ReviewYaml } from "./lib";
 import { parseCron } from "../gateway/src/cron";
 import { REPOS_MARKER, REPO_RE } from "./repos";
 import { KIND_LABELS } from "../gateway/src/review";
@@ -495,7 +495,7 @@ export function compile(cfg = loadAll()) {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const cfg = loadAll();
   const errs = validate(cfg);
   if (errs.length) {

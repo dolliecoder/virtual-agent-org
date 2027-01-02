@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { MAINTAINERS_PATH, MAINTAINERS_SOURCE, ROOT, readYaml, type MaintainersYaml, type NetworkYaml } from "./lib";
+import { MAINTAINERS_PATH, MAINTAINERS_SOURCE, ROOT, isMain, readYaml, type MaintainersYaml, type NetworkYaml } from "./lib";
 
 const CHECK = process.argv.includes("--check");
 
@@ -67,7 +67,7 @@ async function main() {
   console.log(`Wrote ${MAINTAINERS_PATH} from ${org}/${repo} at ${sha.slice(0, 12)}. Now run npm run compile.`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   main().catch((e) => {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);

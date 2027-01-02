@@ -2,6 +2,8 @@
 // twice. Reads file names from stdin, one per line. Always exits 0: it warns, it
 // doesn't block.
 import { appendFileSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export const SAFETY_PATHS = [
   "config/permissions.yaml",
@@ -29,7 +31,8 @@ export function flagged(paths: string[]): string[] {
   return paths.filter((p) => SAFETY_PATHS.some((s) => (s.endsWith("/") ? p.startsWith(s) : p === s)));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// As isMain in lib.ts, written out: CI runs this file on its own, copied from the base branch.
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const files = flagged(readFileSync(0, "utf8").split("\n").map((l) => l.trim()).filter(Boolean));
   for (const f of files) console.log(`::warning file=${f}::This PR changes a safety file. Review it with care.`);
   const summary = files.length

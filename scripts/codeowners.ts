@@ -19,7 +19,7 @@
 
 import { execFileSync } from "node:child_process";
 import { GitHub } from "../gateway/src/github";
-import { loadAll } from "./lib";
+import { isMain, loadAll } from "./lib";
 import { REPO_RE } from "./repos";
 
 export const BEGIN = "# BEGIN low-risk paths";
@@ -233,7 +233,7 @@ async function main() {
   if (!open && changes) console.log(`\n${changes} repo${changes === 1 ? "" : "s"} would change. Run with --open to open the PRs.`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   main().catch((e) => {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);
